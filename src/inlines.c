@@ -1255,23 +1255,27 @@ noMatch:
 
       cmark_node *fnref = make_simple(subj->mem, CMARK_NODE_FOOTNOTE_REFERENCE);
 
-      // Sometimes, the footnote reference text gets parsed into multiple nodes
-      // (see longer comment below). Therefore, we iterate through the nodes,
-      // copying the text fragments into a new string buffer named `fnref_buf`.
+      // The label of a footnote reference is the raw text between the '[^'
+      // and the closing ']' in the subject's input buffer, exactly as the
+      // footnote definition parser stores it.  Copy those bytes into a fresh
+      // string buffer: reusing the input line via cmark_chunk_dup could leave
+      // the node referencing freed memory (GHSA-84x9-qqwv-3w4q), and copying
+      // processed node literals instead would lose the raw text of entities,
+      // backslash escapes, code spans and inline HTML, breaking the match
+      // against the definition's raw label.
       cmark_strbuf fnref_buf = CMARK_BUF_INIT(subj->mem);
-      cmark_node *current_node = opener->inl_text->next;
-      fnref->start_line = current_node->start_line;
-      fnref->start_column = current_node->start_column;
-      // Don't copy the first character, which is '^'.
-      cmark_strbuf_put(&fnref_buf, literal->data + 1, literal->len - 1);
-      cmark_node *next_node = current_node->next;
-      while (next_node && next_node->type == CMARK_NODE_TEXT) {
-        current_node = next_node;
-        cmark_strbuf_put(&fnref_buf, current_node->as.literal.data, current_node->as.literal.len);
-        next_node = current_node->next;
+      // opener->position is the byte position right after the opening '[',
+      // and the closing ']' is right before initial_pos.
+      bufsize_t fnref_label_start = opener->position + 1; // skip the '^'
+      bufsize_t fnref_label_end = initial_pos - 1;        // the closing ']'
+      if (fnref_label_start < fnref_label_end &&
+          fnref_label_end <= subj->input.len) {
+        cmark_strbuf_put(&fnref_buf, subj->input.data + fnref_label_start,
+                         fnref_label_end - fnref_label_start);
       }
-      fnref->end_line = current_node->end_line;
-      fnref->end_column = current_node->end_column;
+      fnref->start_line = fnref->end_line = subj->line;
+      fnref->start_column = opener->inl_text->start_column;
+      fnref->end_column = initial_pos + subj->column_offset + subj->block_offset;
       fnref->as.literal = cmark_chunk_buf_detach(&fnref_buf);
 
       // we then replace the opener with this new fnref node, the net effect
@@ -1292,7 +1296,8 @@ noMatch:
       // the opener->inl_text->next.
       //
       // therefore, here we walk thru the list and free them all up
-      current_node = opener->inl_text->next;
+      cmark_node *current_node = opener->inl_text->next;
+      cmark_node *next_node;
       while(current_node) {
         next_node = current_node->next;
         cmark_node_free(current_node);
