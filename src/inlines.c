@@ -1245,7 +1245,15 @@ noMatch:
     // look back to the opening '[', and skip ahead to the next character
     // if we're looking at a '[^' sequence, and there is other text or nodes
     // after the ^, let's call it a footnote reference.
-    if ((literal->len > 0 && literal->data[0] == '^') && (literal->len > 1 || opener->inl_text->next->next)) {
+    // The '^' has to be a literal caret in the input: the text node also
+    // starts with '^' when it was produced by an escape or an entity, e.g.
+    // `[\^x]` or `[&#94;x]`.  A label longer than MAX_LINK_LABEL_LENGTH can
+    // never match a definition, so it is left as text (and copying it for
+    // every closing bracket would take quadratic time on nested brackets).
+    if ((literal->len > 0 && literal->data[0] == '^') && (literal->len > 1 || opener->inl_text->next->next) &&
+        opener->position < subj->input.len &&
+        subj->input.data[opener->position] == '^' &&
+        initial_pos - opener->position - 2 <= MAX_LINK_LABEL_LENGTH) {
 
       // Before we got this far, the `handle_close_bracket` function may have
       // advanced the current state beyond our footnote's actual closing
@@ -1273,7 +1281,8 @@ noMatch:
         cmark_strbuf_put(&fnref_buf, subj->input.data + fnref_label_start,
                          fnref_label_end - fnref_label_start);
       }
-      fnref->start_line = fnref->end_line = subj->line;
+      fnref->start_line = opener->inl_text->start_line;
+      fnref->end_line = subj->line;
       fnref->start_column = opener->inl_text->start_column;
       fnref->end_column = initial_pos + subj->column_offset + subj->block_offset;
       fnref->as.literal = cmark_chunk_buf_detach(&fnref_buf);
