@@ -5,6 +5,7 @@
 #define CMARK_NO_SHORT_NAMES
 #include "cmark-gfm.h"
 #include "node.h"
+#include "registry.h"
 #include "../extensions/cmark-gfm-core-extensions.h"
 
 #include "harness.h"
@@ -1105,6 +1106,35 @@ static void source_pos_inlines(test_batch_runner *runner) {
   }
 }
 
+static void strikethrough_source_pos(test_batch_runner *runner) {
+  static const char markdown[] = "## ~\n\n~~a~~ b~~~\n";
+  cmark_parser *parser = cmark_parser_new(CMARK_OPT_SOURCEPOS);
+  cmark_node *doc, *heading_text, *paragraph, *strike, *trailing_text;
+
+  cmark_gfm_core_extensions_ensure_registered();
+  cmark_parser_attach_syntax_extension(
+      parser, cmark_find_syntax_extension("strikethrough"));
+  cmark_parser_feed(parser, markdown, sizeof(markdown) - 1);
+  doc = cmark_parser_finish(parser);
+  heading_text = cmark_node_first_child(cmark_node_first_child(doc));
+  paragraph = cmark_node_last_child(doc);
+  strike = cmark_node_first_child(paragraph);
+  trailing_text = cmark_node_last_child(paragraph);
+
+  INT_EQ(runner, cmark_node_get_start_column(heading_text), 4,
+         "literal tilde start");
+  INT_EQ(runner, cmark_node_get_end_column(heading_text), 4, "literal tilde end");
+  INT_EQ(runner, cmark_node_get_end_column(strike), 5,
+         "matched strikethrough end");
+  INT_EQ(runner, cmark_node_get_type(trailing_text), CMARK_NODE_TEXT,
+         "unmatched trailing tildes remain text");
+  INT_EQ(runner, cmark_node_get_end_column(trailing_text), 10,
+         "trailing tilde run end");
+
+  cmark_node_free(doc);
+  cmark_parser_free(parser);
+}
+
 static void ref_source_pos(test_batch_runner *runner) {
   static const char markdown[] =
     "Let's try [reference] links.\n"
@@ -1160,6 +1190,8 @@ int main() {
   source_pos(runner);
   source_pos_inlines(runner);
   ref_source_pos(runner);
+  strikethrough_source_pos(runner);
+  cmark_release_plugins();
 
   test_print_summary(runner);
   retval = test_ok(runner) ? 0 : 1;
