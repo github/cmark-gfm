@@ -26,6 +26,7 @@ static cmark_node *match(cmark_syntax_extension *self, cmark_parser *parser,
   cmark_node_set_literal(res, buffer);
   res->start_line = res->end_line = cmark_inline_parser_get_line(inline_parser);
   res->start_column = cmark_inline_parser_get_column(inline_parser) - delims;
+  res->end_column = res->start_column + delims - 1;
 
   if ((left_flanking || right_flanking) &&
       (delims == 2 || (!(parser->options & CMARK_OPT_STRIKETHROUGH_DOUBLE_TILDE) && delims == 1))) {
