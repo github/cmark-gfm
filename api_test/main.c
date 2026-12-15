@@ -5,6 +5,7 @@
 #define CMARK_NO_SHORT_NAMES
 #include "cmark-gfm.h"
 #include "node.h"
+#include "parser.h"
 #include "../extensions/cmark-gfm-core-extensions.h"
 
 #include "harness.h"
@@ -927,6 +928,33 @@ static void test_md_to_html(test_batch_runner *runner, const char *markdown,
   free(html);
 }
 
+static void footnote_labels(test_batch_runner *runner) {
+  const char *input = "[\\^x] [&#94;x]";
+  char *html = cmark_markdown_to_html(input, strlen(input), CMARK_OPT_FOOTNOTES);
+  STR_EQ(runner, html, "<p>[^x] [^x]</p>\n",
+         "escaped and entity carets stay literal");
+  free(html);
+
+  // An undefined footnote keeps the raw entity in its label. Beyond the
+  // label limit, ordinary inline parsing decodes the entity instead.
+  const char *entity = "&#98;";
+  char label[MAX_LINK_LABEL_LENGTH + 2];
+  char markdown[sizeof(label) + sizeof("[^]")];
+  char expected[sizeof(label) + sizeof("<p>[^&amp;#98;]</p>\n")];
+  for (int extra = 0; extra <= 1; ++extra) {
+    size_t padding = MAX_LINK_LABEL_LENGTH + extra - strlen(entity);
+    memset(label, 'a', padding);
+    label[padding] = '\0';
+    snprintf(markdown, sizeof(markdown), "[^%s%s]", label, entity);
+    snprintf(expected, sizeof(expected), "<p>[^%s%s]</p>\n", label,
+             extra ? "b" : "&amp;#98;");
+    html = cmark_markdown_to_html(markdown, strlen(markdown), CMARK_OPT_FOOTNOTES);
+    STR_EQ(runner, html, expected, extra ? "overlong label parses as text"
+                                         : "maximum length label stays raw");
+    free(html);
+  }
+}
+
 static void test_feed_across_line_ending(test_batch_runner *runner) {
   // See #117
   cmark_parser *parser = cmark_parser_new(CMARK_OPT_DEFAULT);
@@ -1153,6 +1181,7 @@ int main() {
   utf8(runner);
   line_endings(runner);
   numeric_entities(runner);
+  footnote_labels(runner);
   test_cplusplus(runner);
   test_safe(runner);
   test_feed_across_line_ending(runner);
