@@ -273,6 +273,11 @@ static bool resolve_reference_link_definitions(
          (pos = cmark_parse_reference_inline(parser->mem, &chunk,
 					     parser->refmap))) {
 
+    // A definition can span several source lines, including its title.
+    for (bufsize_t i = 0; i < pos; ++i) {
+      if (chunk.data[i] == '\n')
+        ++b->start_line;
+    }
     chunk.data += pos;
     chunk.len -= pos;
   }
