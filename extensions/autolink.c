@@ -128,8 +128,14 @@ static size_t check_domain(uint8_t *data, size_t size, int allow_short) {
    * but host names are not. See: https://stackoverflow.com/a/2183140
    */
   for (i = 1; i < size - 1; i++) {
-    if (data[i] == '\\' && i < size - 2)
+    if (data[i] == '\\' && i < size - 2) {
+      /* An escaped period cannot supply the first domain separator.
+       * For www links, np already counts the dot in the prefix. */
+      if (data[i + 1] == '.' && np == (allow_short ? 0 : 1) &&
+          (data[i + 2] == '-' || is_valid_hostchar(data + i + 2, size - i - 2)))
+        return 0;
       i++;
+    }
     if (data[i] == '_')
       uscore2++;
     else if (data[i] == '.') {
