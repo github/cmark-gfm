@@ -935,6 +935,16 @@ static void footnote_labels(test_batch_runner *runner) {
          "escaped and entity carets stay literal");
   free(html);
 
+  const char multiline[] = "[^x\n]\n\n[^x]: note\n";
+  cmark_node *doc = cmark_parse_document(multiline, sizeof(multiline) - 1,
+                                         CMARK_OPT_FOOTNOTES);
+  cmark_node *ref = cmark_node_first_child(cmark_node_first_child(doc));
+  INT_EQ(runner, cmark_node_get_type(ref), CMARK_NODE_FOOTNOTE_REFERENCE,
+         "multiline label resolves to a footnote reference");
+  INT_EQ(runner, cmark_node_get_start_line(ref), 1, "footnote opening line");
+  INT_EQ(runner, cmark_node_get_end_line(ref), 2, "footnote closing line");
+  cmark_node_free(doc);
+
   // An undefined footnote keeps the raw entity in its label. Beyond the
   // label limit, ordinary inline parsing decodes the entity instead.
   const char *entity = "&#98;";
