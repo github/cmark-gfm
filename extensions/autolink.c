@@ -10,12 +10,36 @@
 #include <strings.h>
 #endif
 
-static int is_valid_hostchar(const uint8_t *link, size_t link_len) {
+static size_t hostchar_len(const uint8_t *link, size_t link_len) {
   int32_t ch;
   int r = cmark_utf8proc_iterate(link, (bufsize_t)link_len, &ch);
-  if (r < 0)
+  if (r < 0 || cmark_utf8proc_is_space(ch) || cmark_utf8proc_is_punctuation(ch))
     return 0;
-  return !cmark_utf8proc_is_space(ch) && !cmark_utf8proc_is_punctuation(ch);
+  return (size_t)r;
+}
+
+static size_t label_char_len(const uint8_t *data, size_t size) {
+  if (*data < 0x80)
+    return cmark_isalnum(*data) || *data == '-' || *data == '_';
+  return hostchar_len(data, size);
+}
+
+/* Check the first label after the scheme or "www." by code point.
+ * A backslash after a complete domain may be part of the path. */
+static bool has_escaped_separator(const uint8_t *data, size_t size) {
+  size_t i = 0;
+  while (i + 2 < size) {
+    if (data[i] == '\\') {
+      i++;
+      if (data[i] == '.')
+        return label_char_len(data + i + 1, size - i - 1) != 0;
+    }
+    size_t len = label_char_len(data + i, size - i);
+    if (!len)
+      break;
+    i += len;
+  }
+  return false;
 }
 
 static int sd_autolink_issafe(const uint8_t *link, size_t link_len) {
@@ -28,7 +52,7 @@ static int sd_autolink_issafe(const uint8_t *link, size_t link_len) {
     size_t len = strlen(valid_uris[i]);
 
     if (link_len > len && strncasecmp((char *)link, valid_uris[i], len) == 0 &&
-        is_valid_hostchar(link + len, link_len - len))
+        hostchar_len(link + len, link_len - len))
       return 1;
   }
 
@@ -136,7 +160,7 @@ static size_t check_domain(uint8_t *data, size_t size, int allow_short) {
       uscore1 = uscore2;
       uscore2 = 0;
       np++;
-    } else if (!is_valid_hostchar(data + i, size - i) && data[i] != '-')
+    } else if (!hostchar_len(data + i, size - i) && data[i] != '-')
       break;
   }
 
@@ -184,7 +208,7 @@ static cmark_node *www_match(cmark_parser *parser, cmark_node *parent,
 
   link_end = check_domain(data, size, 0);
 
-  if (link_end == 0)
+  if (link_end == 0 || has_escaped_separator(data + 4, size - 4))
     return NULL;
 
   while (link_end < size && !cmark_isspace(data[link_end]) && data[link_end] != '<')
@@ -243,7 +267,7 @@ static cmark_node *url_match(cmark_parser *parser, cmark_node *parent,
 
   domain_len = check_domain(data + link_end, size - link_end, 1);
 
-  if (domain_len == 0)
+  if (domain_len == 0 || has_escaped_separator(data + link_end, size - link_end))
     return 0;
 
   link_end += domain_len;
