@@ -379,6 +379,12 @@ Issue #388 - an escaped period cannot be the first domain separator
 ```````````````````````````````` example autolink
 http://github\.com www.github\.com
 
+http://foo\._bar.baz.qux www.foo\._bar.baz.qux
+
+http://é\.com www.é\.com
+
+http://é.com www.é.com
+
 http://inlines https://example.com www.example.com
 
 https://example.com/a\.b www.example.com?q=a\.b
@@ -386,6 +392,9 @@ https://example.com/a\.b www.example.com?q=a\.b
 <http://github\.com>
 .
 <p>http://github.com www.github.com</p>
+<p>http://foo._bar.baz.qux www.foo._bar.baz.qux</p>
+<p>http://é.com www.é.com</p>
+<p><a href="http://%C3%A9.com">http://é.com</a> <a href="http://www.%C3%A9.com">www.é.com</a></p>
 <p><a href="http://inlines">http://inlines</a> <a href="https://example.com">https://example.com</a> <a href="http://www.example.com">www.example.com</a></p>
 <p><a href="https://example.com/a%5C.b">https://example.com/a\.b</a> <a href="http://www.example.com?q=a%5C.b">www.example.com?q=a\.b</a></p>
 <p><a href="http://github%5C.com">http://github\.com</a></p>
